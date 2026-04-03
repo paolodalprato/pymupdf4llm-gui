@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PyMuPDF4LLM GUI — PDF to Markdown</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #dc2626;
+            --accent-hover: #b91c1c;
+            --accent-light: #fef2f2;
+            --surface: #ffffff;
+            --bg: #fafafa;
+            --text: #0a0a0a;
+            --text-secondary: #525252;
+            --text-muted: #a3a3a3;
+            --border: #e5e5e5;
+            --border-hover: #d4d4d4;
+            --font: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: var(--font);
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+            min-height: 100vh;            -webkit-font-smoothing: antialiased;
+        }
+        .container { max-width: 680px; margin: 0 auto; padding: 3rem 1.5rem 4rem; }
+        .header { margin-bottom: 3rem; }
+        .header-badge {
+            display: inline-block; padding: 0.2rem 0.6rem; background: var(--text);
+            color: white; font-size: 0.65rem; font-weight: 700;
+            text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 1.25rem;
+        }
+        .header h1 {
+            font-size: 2.75rem; font-weight: 900; color: var(--text);
+            letter-spacing: -0.04em; line-height: 1.05; margin-bottom: 0.5rem;
+        }
+        .header h1 .arrow { color: var(--accent); }
+        .header p { color: var(--text-secondary); font-size: 0.9rem; }
+        .lang-switch { display: flex; justify-content: center; margin-top: 0.75rem; }
+        .lang-switch-inner { display: flex; border: 1px solid var(--border); background: var(--surface); }
+        .lang-btn {
+            padding: 0.3rem 0.6rem; font-family: var(--font); font-size: 0.7rem;
+            font-weight: 600; border: none; background: transparent;
+            cursor: pointer; color: var(--text-muted); transition: all 0.1s;
+        }
+        .lang-btn.active { background: var(--text); color: white; }
+        .lang-btn + .lang-btn { border-left: 1px solid var(--border); }
+        .drop-zone {
+            border: 2px solid var(--border); padding: 3rem 2rem; text-align: center;
+            cursor: pointer; transition: all 0.15s ease; background: var(--surface);
+        }
+        .drop-zone:hover { border-color: var(--text); }
+        .drop-zone.drag-over { border-color: var(--accent); background: var(--accent-light); }
+        .drop-zone.has-file { border-color: var(--accent); background: var(--accent-light); }        .drop-icon {
+            width: 48px; height: 48px; margin: 0 auto 1rem; border: 2px solid var(--border);
+            display: flex; align-items: center; justify-content: center; transition: border-color 0.15s;
+        }
+        .drop-zone:hover .drop-icon { border-color: var(--text); }
+        .drop-zone.drag-over .drop-icon { border-color: var(--accent); }
+        .drop-icon svg { width: 22px; height: 22px; color: var(--text-muted); transition: color 0.15s; }
+        .drop-zone:hover .drop-icon svg { color: var(--text); }
+        .drop-text { font-size: 0.9rem; color: var(--text-secondary); }
+        .drop-text strong { color: var(--text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+        .drop-hint { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.35rem; }
+        .file-info { display: none; align-items: center; justify-content: center; gap: 0.75rem; }
+        .file-info .check { width: 32px; height: 32px; background: var(--accent); display: flex; align-items: center; justify-content: center; }
+        .file-info .check svg { width: 16px; height: 16px; color: white; }
+        .file-details { text-align: left; }
+        .file-details .file-name { font-weight: 700; font-size: 0.9rem; }
+        .file-details .file-size { color: var(--text-muted); font-size: 0.75rem; }
+        .remove-btn {
+            background: none; border: none; color: var(--text-muted);
+            cursor: pointer; padding: 0.35rem; transition: color 0.1s; display: flex;
+        }
+        .remove-btn:hover { color: var(--accent); }
+        .remove-btn svg { width: 16px; height: 16px; }
+        .drop-zone.has-file .drop-icon, .drop-zone.has-file .drop-text, .drop-zone.has-file .drop-hint { display: none; }
+        .drop-zone.has-file .file-info { display: flex; }
+        .drop-zone.has-file { padding: 1.5rem 2rem; }
+        #file-input { display: none; }
+        .card { border: 1px solid var(--border); background: var(--surface); margin-top: 1rem; }
+        .card-header {
+            padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--border);
+            font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted);
+        }        .card-body { padding: 0.5rem 1.25rem; }
+        .opt-row { display: flex; align-items: center; justify-content: space-between; padding: 0.65rem 0; border-bottom: 1px solid var(--border); gap: 1rem; }
+        .opt-row:last-child { border-bottom: none; }
+        .opt-label { font-size: 0.85rem; font-weight: 600; }
+        .opt-hint { font-size: 0.7rem; color: var(--text-muted); margin-top: 0.1rem; }
+        select, input[type="text"], input[type="number"] {
+            padding: 0.45rem 0.65rem; border: 1px solid var(--border); font-size: 0.8rem;
+            font-family: var(--font); color: var(--text); background: var(--surface); outline: none; transition: border-color 0.1s;
+        }
+        select:focus, input:focus { border-color: var(--text); }
+        select { min-width: 200px; cursor: pointer; }
+        input[type="text"] { width: 200px; }
+        input[type="number"] { width: 100px; }
+        .toggle { position: relative; width: 40px; height: 20px; flex-shrink: 0; }
+        .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+        .toggle-track { position: absolute; inset: 0; background: var(--border); cursor: pointer; transition: background 0.15s; }
+        .toggle-track::before {
+            content: ""; position: absolute; width: 16px; height: 16px; left: 2px; bottom: 2px;
+            background: white; transition: transform 0.15s; box-shadow: 0 1px 2px rgba(0,0,0,.2);
+        }
+        .toggle input:checked + .toggle-track { background: var(--accent); }
+        .toggle input:checked + .toggle-track::before { transform: translateX(20px); }
+        .adv-toggle {
+            display: flex; align-items: center; justify-content: center; gap: 0.35rem;
+            padding: 0.6rem; background: transparent; border: none; border-top: 1px solid var(--border);
+            width: 100%; cursor: pointer; font-family: var(--font); font-size: 0.7rem;
+            font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; transition: color 0.1s;
+        }
+        .adv-toggle:hover { color: var(--text); }
+        .adv-toggle svg { width: 12px; height: 12px; transition: transform 0.2s; }
+        .adv-toggle.open svg { transform: rotate(180deg); }
+        .adv-section { max-height: 0; overflow: hidden; transition: max-height 0.25s ease; }        .adv-section.open { max-height: 500px; }
+        .adv-section .card-body { border-top: 1px solid var(--border); }
+        .convert-btn {
+            display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+            width: 100%; padding: 0.9rem 2rem; margin-top: 1.5rem; font-family: var(--font);
+            font-size: 0.85rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+            color: white; background: var(--text); border: none; cursor: pointer; transition: all 0.1s;
+        }
+        .convert-btn:hover:not(:disabled) { background: var(--accent); }
+        .convert-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+        .convert-btn svg { width: 18px; height: 18px; }
+        .spinner-wrap { display: none; flex-direction: column; align-items: center; gap: 0.75rem; margin-top: 1.5rem; padding: 1.5rem; }
+        .spinner-wrap.active { display: flex; }
+        .spinner { width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--text); border-radius: 50%; animation: spin 0.6s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .spinner-text { font-size: 0.8rem; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+        .results { display: none; margin-top: 1.5rem; background: var(--surface); border: 1px solid var(--border); overflow: hidden; animation: fadeIn 0.2s ease; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .results.active { display: block; }
+        .results-bar {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0.7rem 1.25rem; border-bottom: 1px solid var(--border); background: var(--bg);
+        }
+        .stats { display: flex; gap: 0.75rem; font-size: 0.75rem; color: var(--text-muted); font-weight: 500; }
+        .stats strong { color: var(--text); font-weight: 700; }
+        .results-actions { display: flex; gap: 0.35rem; }
+        .btn {
+            padding: 0.35rem 0.7rem; font-family: var(--font); font-size: 0.75rem; font-weight: 600;
+            border: 1px solid var(--border); background: white; color: var(--text); cursor: pointer; transition: all 0.1s;
+        }
+        .btn:hover { border-color: var(--text); }
+        .btn-accent { background: var(--text); color: white; border-color: var(--text); }
+        .btn-accent:hover { background: var(--accent); border-color: var(--accent); }        .results-body { max-height: 400px; overflow-y: auto; padding: 1.25rem; }
+        .results-body pre {
+            font-family: 'SF Mono', 'Cascadia Code', 'JetBrains Mono', 'Fira Code', monospace;
+            font-size: 0.78rem; line-height: 1.6; color: var(--text); white-space: pre-wrap; word-break: break-word;
+        }
+        .results-body pre .md-h { color: var(--accent); font-weight: 700; }
+        .results-body pre .md-bold { font-weight: 700; }
+        .results-body pre .md-img { color: #059669; }
+        .results-body pre .md-link { color: #2563eb; }
+        .results-body pre .md-hr { color: var(--text-muted); }
+        .results-body pre .md-list { color: #d97706; font-weight: 600; }
+        .results-body pre .md-table { color: #7c3aed; }
+        .results-body::-webkit-scrollbar { width: 4px; }
+        .results-body::-webkit-scrollbar-track { background: transparent; }
+        .results-body::-webkit-scrollbar-thumb { background: var(--border); }
+        .results-body::-webkit-scrollbar-thumb:hover { background: var(--border-hover); }
+        .error-msg {
+            display: none; margin-top: 1rem; padding: 0.75rem 1.25rem;
+            background: var(--accent-light); color: var(--accent); font-size: 0.85rem;
+            font-weight: 600; border: 1px solid rgba(220,38,38,.15);
+        }
+        .error-msg.active { display: block; }
+        .toast {
+            position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(60px);
+            background: var(--text); color: white; padding: 0.5rem 1rem; font-family: var(--font);
+            font-size: 0.8rem; font-weight: 600; opacity: 0; transition: all 0.2s ease; z-index: 1000;
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        .footer {
+            margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border);
+            font-size: 0.7rem; color: var(--text-muted); line-height: 1.7;
+        }        .footer a { color: var(--text-secondary); text-decoration: none; font-weight: 600; }
+        .footer a:hover { color: var(--accent); }
+        @media (max-width: 600px) {
+            .container { padding: 1.5rem 1rem; }
+            .header h1 { font-size: 2rem; }
+            .opt-row { flex-direction: column; align-items: flex-start; gap: 0.4rem; }
+            select, input[type="text"] { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <div class="header-badge" data-i18n="badge">PDF to Markdown</div>
+        <h1>PDF <span class="arrow">&rarr;</span> Markdown</h1>
+        <p data-i18n="subtitle">Convert your PDFs to clean Markdown with PyMuPDF4LLM</p>
+    </div>
+    <div class="drop-zone" id="drop-zone">
+        <div class="drop-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+        </div>
+        <div class="drop-text" data-i18n-html="dropText">Drop your PDF here or <strong>click to browse</strong></div>
+        <div class="drop-hint" data-i18n="dropHint">PDF up to 200 MB</div>
+        <div class="file-info">
+            <div class="check">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>            <div class="file-details">
+                <div class="file-name" id="file-name"></div>
+                <div class="file-size" id="file-size"></div>
+            </div>
+            <button class="remove-btn" id="remove-btn" data-i18n-title="removeFile">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+    <input type="file" id="file-input" accept=".pdf,application/pdf">
+    <div class="card">
+        <div class="card-header" data-i18n="optionsTitle">Conversion options</div>
+        <div class="card-body">
+            <div class="opt-row">
+                <div><div class="opt-label" data-i18n="optPages">Pages</div><div class="opt-hint" data-i18n="optPagesHint">Leave empty for all</div></div>
+                <input type="text" id="opt-pages" data-i18n-placeholder="optPagesPlaceholder" placeholder="e.g. 1-5, 8, 12">
+            </div>
+            <div class="opt-row">
+                <div><div class="opt-label" data-i18n="optImages">Images</div><div class="opt-hint" data-i18n="optImagesHint">Separate files download as ZIP</div></div>
+                <select id="opt-images">
+                    <option value="none" data-i18n="imgNone">Ignore images</option>
+                    <option value="save" data-i18n="imgSave">Extract as separate files</option>
+                </select>
+            </div>
+            <div class="opt-row">
+                <div><div class="opt-label" data-i18n="optTables">Table strategy</div><div class="opt-hint" data-i18n="optTablesHint">Detection method</div></div>
+                <select id="opt-tables">
+                    <option value="lines_strict" data-i18n="tblStrict">Strict (clear borders only)</option>
+                    <option value="lines" data-i18n="tblLines">Lines (more tolerant)</option>
+                    <option value="text" data-i18n="tblText">Text (alignment-based)</option>                    <option value="none" data-i18n="tblNone">Disabled</option>
+                </select>
+            </div>
+            <div class="opt-row">
+                <div><div class="opt-label">OCR</div><div class="opt-hint" data-i18n="optOcrHint">For scanned PDFs</div></div>
+                <label class="toggle"><input type="checkbox" id="opt-ocr"><span class="toggle-track"></span></label>
+            </div>
+        </div>
+        <button class="adv-toggle" id="adv-toggle">
+            <span data-i18n="advToggle">Advanced options</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="adv-section" id="adv-section">
+            <div class="card-body">
+                <div class="opt-row">
+                    <div><div class="opt-label" data-i18n="optOcrLang">OCR language</div><div class="opt-hint" data-i18n="optOcrLangHint">Tesseract code (ita, eng, deu...)</div></div>
+                    <input type="text" id="opt-ocr-lang" placeholder="eng">
+                </div>
+                <div class="opt-row">
+                    <div><div class="opt-label" data-i18n="optForceOcr">Force OCR</div><div class="opt-hint" data-i18n="optForceOcrHint">Even on native text</div></div>
+                    <label class="toggle"><input type="checkbox" id="opt-force-ocr"><span class="toggle-track"></span></label>
+                </div>
+                <div class="opt-row">
+                    <div><div class="opt-label" data-i18n="optMargins">Margins to exclude</div><div class="opt-hint" data-i18n="optMarginsHint">top, right, bottom, left (points)</div></div>
+                    <input type="text" id="opt-margins" data-i18n-placeholder="optMarginsPlaceholder" placeholder="e.g. 50, 50, 50, 50">
+                </div>
+                <div class="opt-row">
+                    <div><div class="opt-label" data-i18n="optDpi">Image DPI</div><div class="opt-hint" data-i18n="optDpiHint">Resolution 72-600</div></div>
+                    <input type="number" id="opt-dpi" placeholder="150" min="72" max="600">
+                </div>
+                <div class="opt-row">
+                    <div><div class="opt-label" data-i18n="optChunks">Page chunking</div><div class="opt-hint" data-i18n="optChunksHint">Separate blocks per page</div></div>
+                    <label class="toggle"><input type="checkbox" id="opt-chunks"><span class="toggle-track"></span></label>
+                </div>            </div>
+        </div>
+    </div>
+    <button class="convert-btn" id="convert-btn" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg>
+        <span id="btn-text" data-i18n="convertBtn">Convert to Markdown</span>
+    </button>
+    <div class="lang-switch">
+        <div class="lang-switch-inner">
+            <button class="lang-btn active" onclick="setLang('en')">EN</button>
+            <button class="lang-btn" onclick="setLang('it')">IT</button>
+        </div>
+    </div>
+    <div class="spinner-wrap" id="spinner">
+        <div class="spinner"></div>
+        <div class="spinner-text" data-i18n="spinnerText">Converting...</div>
+    </div>
+    <div class="error-msg" id="error-msg"></div>
+    <div class="results" id="results">
+        <div class="results-bar">
+            <div class="stats">
+                <span><strong id="stats-lines"></strong> <span data-i18n="lines">lines</span></span>
+                <span><strong id="stats-chars"></strong> <span data-i18n="chars">chars</span></span>
+            </div>
+            <div class="results-actions">
+                <button class="btn" id="copy-btn" data-i18n="copyBtn">Copy</button>
+                <button class="btn btn-accent" id="download-btn"><span id="dl-text" data-i18n="downloadMd">Download .md</span></button>
+            </div>
+        </div>
+        <div class="results-body"><pre id="results-text"></pre></div>
+    </div>
+    <div class="footer">
+        Powered by <a href="https://github.com/pymupdf/pymupdf4llm" target="_blank">PyMuPDF4LLM</a> &middot;        <span data-i18n="localProcessing">Local processing</span><br>
+        Built by <a href="https://www.ai-know.pro/" target="_blank">Paolo Dalprato</a> &middot;
+        Vibe-coded with <a href="https://claude.ai" target="_blank">Claude</a>
+    </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const i18n = {
+    en: {
+        badge: "PDF to Markdown", subtitle: "Convert your PDFs to clean Markdown with PyMuPDF4LLM",
+        dropText: 'Drop your PDF here or <strong>click to browse</strong>', dropHint: "PDF up to 200 MB",
+        removeFile: "Remove file", optionsTitle: "Conversion options",
+        optPages: "Pages", optPagesHint: "Leave empty for all", optPagesPlaceholder: "e.g. 1-5, 8, 12",
+        optImages: "Images", optImagesHint: "Separate files download as ZIP",
+        imgNone: "Ignore images", imgSave: "Extract as separate files",
+        optTables: "Table strategy", optTablesHint: "Detection method",
+        tblStrict: "Strict (clear borders only)", tblLines: "Lines (more tolerant)",
+        tblText: "Text (alignment-based)", tblNone: "Disabled",
+        optOcrHint: "For scanned PDFs", advToggle: "Advanced options",
+        optOcrLang: "OCR language", optOcrLangHint: "Tesseract code (ita, eng, deu...)",
+        optForceOcr: "Force OCR", optForceOcrHint: "Even on native text",
+        optMargins: "Margins to exclude", optMarginsHint: "top, right, bottom, left (points)",
+        optMarginsPlaceholder: "e.g. 50, 50, 50, 50",
+        optDpi: "Image DPI", optDpiHint: "Resolution 72\u2013600",
+        optChunks: "Page chunking", optChunksHint: "Separate blocks per page",
+        convertBtn: "Convert to Markdown", spinnerText: "Converting\u2026",
+        lines: "lines", chars: "chars", copyBtn: "Copy",
+        downloadMd: "Download .md", downloadZip: "Download .zip",
+        localProcessing: "Local processing",
+        errorPdf: "Please select a valid PDF file.",
+        errorNetwork: "Network error. Make sure the server is running.",
+        errorUnknown: "Unknown error.", toastCopied: "Copied to clipboard"
+    },    it: {
+        badge: "PDF to Markdown", subtitle: "Converti i tuoi PDF in Markdown con PyMuPDF4LLM",
+        dropText: 'Trascina qui il tuo PDF oppure <strong>clicca per selezionarlo</strong>', dropHint: "PDF fino a 200 MB",
+        removeFile: "Rimuovi file", optionsTitle: "Opzioni di conversione",
+        optPages: "Pagine", optPagesHint: "Lascia vuoto per tutte", optPagesPlaceholder: "es. 1-5, 8, 12",
+        optImages: "Immagini", optImagesHint: "Se estratte, il download sar\u00e0 uno ZIP",
+        imgNone: "Ignora immagini", imgSave: "Estrai come file separati",
+        optTables: "Strategia tabelle", optTablesHint: "Metodo di rilevamento",
+        tblStrict: "Strict (solo bordi chiari)", tblLines: "Lines (pi\u00f9 tollerante)",
+        tblText: "Text (basata su allineamento)", tblNone: "Disattivata",
+        optOcrHint: "Per PDF scansionati", advToggle: "Opzioni avanzate",
+        optOcrLang: "Lingua OCR", optOcrLangHint: "Codice Tesseract (ita, eng, deu\u2026)",
+        optForceOcr: "Forza OCR", optForceOcrHint: "Anche su testo nativo",
+        optMargins: "Margini da escludere", optMarginsHint: "top, right, bottom, left (punti)",
+        optMarginsPlaceholder: "es. 50, 50, 50, 50",
+        optDpi: "DPI immagini", optDpiHint: "Risoluzione 72\u2013600",
+        optChunks: "Chunking per pagina", optChunksHint: "Blocchi separati per pagina",
+        convertBtn: "Converti in Markdown", spinnerText: "Conversione in corso\u2026",
+        lines: "righe", chars: "caratteri", copyBtn: "Copia",
+        downloadMd: "Scarica .md", downloadZip: "Scarica .zip",
+        localProcessing: "Elaborazione locale",
+        errorPdf: "Seleziona un file PDF valido.",
+        errorNetwork: "Errore di rete. Verifica che il server sia attivo.",
+        errorUnknown: "Errore sconosciuto.", toastCopied: "Copiato negli appunti"
+    }
+};
+let currentLang = 'en';
+function setLang(lang) {
+    currentLang = lang;
+    document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.textContent.trim() === lang.toUpperCase()));
+    const t = i18n[lang];    document.querySelectorAll('[data-i18n]').forEach(el => { const k = el.getAttribute('data-i18n'); if (t[k] !== undefined) el.textContent = t[k]; });
+    document.querySelectorAll('[data-i18n-html]').forEach(el => { const k = el.getAttribute('data-i18n-html'); if (t[k] !== undefined) el.innerHTML = t[k]; });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { const k = el.getAttribute('data-i18n-placeholder'); if (t[k] !== undefined) el.placeholder = t[k]; });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => { const k = el.getAttribute('data-i18n-title'); if (t[k] !== undefined) el.title = t[k]; });
+    document.querySelectorAll('option[data-i18n]').forEach(el => { const k = el.getAttribute('data-i18n'); if (t[k] !== undefined) el.textContent = t[k]; });
+    if (lastHasImages !== null) dlText.textContent = lastHasImages ? t.downloadZip : t.downloadMd;
+    document.documentElement.lang = lang;
+    try { localStorage.setItem('pymupdf4llm-gui-lang', lang); } catch(e) {}
+}
+const $ = id => document.getElementById(id);
+const dropZone = $('drop-zone'), fileInput = $('file-input'), removeBtn = $('remove-btn');
+const convertBtn = $('convert-btn'), btnText = $('btn-text'), spinner = $('spinner');
+const errorMsg = $('error-msg'), results = $('results'), resultsText = $('results-text');
+const copyBtn = $('copy-btn'), downloadBtn = $('download-btn'), dlText = $('dl-text');
+const advToggle = $('adv-toggle'), advSection = $('adv-section'), toast = $('toast');
+let selectedFile = null, lastFilename = null, lastHasImages = null;
+try { const s = localStorage.getItem('pymupdf4llm-gui-lang'); if (s && i18n[s]) setLang(s); } catch(e) {}
+dropZone.addEventListener('click', e => { if (!removeBtn.contains(e.target)) fileInput.click(); });
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+    e.preventDefault(); dropZone.classList.remove('drag-over');
+    const f = e.dataTransfer.files;
+    if (f.length && f[0].type === 'application/pdf') setFile(f[0]);
+    else showError(i18n[currentLang].errorPdf);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files.length) setFile(fileInput.files[0]); });
+removeBtn.addEventListener('click', e => { e.stopPropagation(); clearFile(); });
+function setFile(file) {
+    selectedFile = file; $('file-name').textContent = file.name; $('file-size').textContent = fmtSize(file.size);
+    dropZone.classList.add('has-file'); convertBtn.disabled = false; hideError(); results.classList.remove('active');
+}function clearFile() { selectedFile = null; fileInput.value = ''; dropZone.classList.remove('has-file'); convertBtn.disabled = true; }
+function fmtSize(b) { if (b < 1024) return b + ' B'; if (b < 1048576) return (b/1024).toFixed(1) + ' KB'; return (b/1048576).toFixed(1) + ' MB'; }
+advToggle.addEventListener('click', () => { advToggle.classList.toggle('open'); advSection.classList.toggle('open'); });
+convertBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+    const t = i18n[currentLang];
+    const fd = new FormData();
+    fd.append('file', selectedFile); fd.append('pages', $('opt-pages').value);
+    fd.append('image_mode', $('opt-images').value); fd.append('table_strategy', $('opt-tables').value);
+    fd.append('use_ocr', $('opt-ocr').checked);
+    const advOpen = advSection.classList.contains('open');
+    fd.append('show_advanced', advOpen);
+    if (advOpen) {
+        fd.append('ocr_language', $('opt-ocr-lang').value); fd.append('force_ocr', $('opt-force-ocr').checked);
+        fd.append('margins', $('opt-margins').value); fd.append('dpi', $('opt-dpi').value);
+        fd.append('page_chunks', $('opt-chunks').checked);
+    }
+    convertBtn.disabled = true; convertBtn.style.display = 'none';
+    spinner.classList.add('active'); hideError(); results.classList.remove('active');
+    try {
+        const res = await fetch('/convert', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok || data.error) { showError(data.error || t.errorUnknown); return; }
+        lastFilename = data.filename; lastHasImages = data.has_images;
+        $('stats-lines').textContent = data.lines.toLocaleString();
+        $('stats-chars').textContent = data.chars.toLocaleString();
+        resultsText.innerHTML = highlightMd(data.markdown);
+        dlText.textContent = data.has_images ? t.downloadZip : t.downloadMd;
+        results.classList.add('active');
+        results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch { showError(t.errorNetwork); }
+    finally { convertBtn.disabled = false; convertBtn.style.display = ''; spinner.classList.remove('active'); }
+});function highlightMd(text) {
+    return text
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/^(#{1,6}\s.+)$/gm, '<span class="md-h">$1</span>')
+        .replace(/^(---+|\*\*\*+|___+)$/gm, '<span class="md-hr">$1</span>')
+        .replace(/^(\s*[-*+]\s)/gm, '<span class="md-list">$1</span>')
+        .replace(/(!\[[^\]]*\]\([^)]+\))/g, '<span class="md-img">$1</span>')
+        .replace(/(\[[^\]]+\]\([^)]+\))/g, '<span class="md-link">$1</span>')
+        .replace(/(\|[^\n]+\|)/g, '<span class="md-table">$1</span>');
+}
+copyBtn.addEventListener('click', async () => {
+    const t = i18n[currentLang];
+    try { await navigator.clipboard.writeText(resultsText.textContent); showToast(t.toastCopied); }
+    catch { const r = document.createRange(); r.selectNodeContents(resultsText);
+        const s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        document.execCommand('copy'); s.removeAllRanges(); showToast(t.toastCopied); }
+});
+downloadBtn.addEventListener('click', () => { if (lastFilename) window.location.href = '/download/' + encodeURIComponent(lastFilename); });
+function showError(msg) { errorMsg.textContent = msg; errorMsg.classList.add('active'); }
+function hideError() { errorMsg.classList.remove('active'); }
+function showToast(msg) { toast.textContent = msg; toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 2000); }
+</script>
+</body>
+</html>
