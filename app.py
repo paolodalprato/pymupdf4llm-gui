@@ -22,6 +22,7 @@ from flask import Flask, render_template, request, jsonify, send_file
 
 try:
     import pymupdf4llm
+    import pymupdf  # dipendenza di pymupdf4llm, usato per il clip manuale
 except ImportError:
     print("\n[ERRORE] pymupdf4llm non è installato.")
     print("Installa con: pip install pymupdf4llm\n")
@@ -58,8 +59,31 @@ def convert():
     file.save(str(pdf_path))
 
     try:
+        # Debug logging: attivo solo con PYMUPDF4LLM_GUI_DEBUG=1
+        debug_log = os.environ.get("PYMUPDF4LLM_GUI_DEBUG", "0") == "1"
+        if debug_log:
+            print("\n[DEBUG] Form ricevuto da /convert:")
+            for k, v in request.form.items():
+                print(f"  {k!r} = {v!r}")
+
         # Leggi le opzioni dal form
         options = _parse_options(request.form)
+
+        # I margini vengono applicati manualmente tramite set_cropbox
+        # perché il parametro `margins` di pymupdf4llm non sempre taglia
+        # effettivamente il contenuto della pagina (verificato empiricamente
+        # con la versione installata). Estraendoli dalle options ed usando
+        # il cropbox di PyMuPDF il taglio avviene a monte e pymupdf4llm vede
+        # direttamente una pagina rimpicciolita.
+        manual_margins = options.pop("margins", None)
+
+        if debug_log:
+            print("[DEBUG] Opzioni passate a to_markdown:")
+            for k, v in options.items():
+                print(f"  {k} = {v!r}")
+            if manual_margins:
+                print(f"  [margins applicati via cropbox = {manual_margins!r}]")
+            print()
 
         # Gestione immagini: se l'utente vuole salvarle come file separati,
         # creiamo una sottodirectory per le immagini
@@ -71,7 +95,10 @@ def convert():
             options["image_path"] = str(image_dir)
 
         # Conversione
-        md_text = pymupdf4llm.to_markdown(str(pdf_path), **options)
+        if manual_margins:
+            md_text = _convert_with_cropbox(pdf_path, manual_margins, options, debug_log)
+        else:
+            md_text = pymupdf4llm.to_markdown(str(pdf_path), **options)
 
         # Se page_chunks e' attivo, il risultato e' una lista di dict
         if isinstance(md_text, list):
@@ -137,6 +164,45 @@ def download(filename):
         download_name=filename,
         mimetype=mimetype,
     )
+
+
+def _convert_with_cropbox(pdf_path, margins, options, debug_log=False):
+    """Converte un PDF applicando i margini come cropbox PyMuPDF.
+
+    margins è una tupla (left, top, right, bottom) in punti tipografici.
+    Apre il documento, riduce il cropbox di ogni pagina, poi passa il
+    documento già croppato a pymupdf4llm.to_markdown (senza il parametro
+    margins, che non è sempre rispettato dalla libreria).
+    """
+    left, top, right, bottom = margins
+    doc = pymupdf.open(str(pdf_path))
+    try:
+        for page in doc:
+            r = page.rect
+            new_rect = pymupdf.Rect(
+                r.x0 + left,
+                r.y0 + top,
+                r.x1 - right,
+                r.y1 - bottom,
+            )
+            # Il cropbox deve essere non-vuoto e contenuto nel mediabox.
+            if new_rect.width > 0 and new_rect.height > 0:
+                try:
+                    page.set_cropbox(new_rect)
+                except Exception as e:
+                    if debug_log:
+                        print(f"[DEBUG] set_cropbox fallito su pagina "
+                              f"{page.number}: {e}")
+            elif debug_log:
+                print(f"[DEBUG] cropbox vuoto su pagina {page.number} "
+                      f"(rect originale {r}, margini {margins}) — saltato")
+        if debug_log:
+            first_page = doc[0]
+            print(f"[DEBUG] Pagina 0: mediabox={first_page.mediabox}, "
+                  f"cropbox={first_page.cropbox}")
+        return pymupdf4llm.to_markdown(doc, **options)
+    finally:
+        doc.close()
 
 
 def _fix_image_paths(md_text, temp_dir_str, images_folder_name):
@@ -304,4 +370,15 @@ if __name__ == "__main__":
     # Apri il browser automaticamente
     threading.Timer(1.5, open_browser, args=[port]).start()
 
-    app.run(host="127.0.0.1", port=port, debug=False)
+    # Debug mode: attivabile tramite variabile d'ambiente PYMUPDF4LLM_GUI_DEBUG=1
+    # (usa start-debug.bat invece di start.bat per abilitarlo).
+    debug_mode = os.environ.get("PYMUPDF4LLM_GUI_DEBUG", "0") == "1"
+    if debug_mode:
+        log.setLevel(logging.INFO)
+        print("  Debug mode: ON (logging attivo)")
+        try:
+            print(f"  pymupdf4llm {getattr(pymupdf4llm, '__version__', '?')} / "
+                  f"pymupdf {getattr(pymupdf, '__version__', '?')}")
+        except Exception:
+            pass
+    app.run(host="127.0.0.1", port=port, debug=debug_mode, use_reloader=False)
