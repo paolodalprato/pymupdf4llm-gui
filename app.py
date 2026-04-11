@@ -224,13 +224,27 @@ def _parse_options(form):
         if form.get("force_ocr") == "true":
             options["force_ocr"] = True
 
-        # Margini (top, right, bottom, left)
+        # Margini da escludere.
+        # L'utente li inserisce in ordine CSS (top, right, bottom, left),
+        # ma pymupdf4llm richiede l'ordine PyMuPDF Rect (left, top, right, bottom).
+        # Supporta anche 1 valore (tutti i lati uguali) o 2 valori (verticale, orizzontale),
+        # seguendo la shorthand CSS.
         margins_str = form.get("margins", "").strip()
         if margins_str:
             try:
-                margins = tuple(float(x.strip()) for x in margins_str.split(","))
-                if len(margins) == 4:
-                    options["margins"] = margins
+                values = [float(x.strip()) for x in margins_str.split(",") if x.strip()]
+                if len(values) == 1:
+                    v = values[0]
+                    options["margins"] = (v, v, v, v)
+                elif len(values) == 2:
+                    vert, horiz = values
+                    # CSS shorthand 2-valori: (vertical, horizontal)
+                    # → Rect: (left=horiz, top=vert, right=horiz, bottom=vert)
+                    options["margins"] = (horiz, vert, horiz, vert)
+                elif len(values) == 4:
+                    top, right, bottom, left = values
+                    # Riordina da CSS a Rect
+                    options["margins"] = (left, top, right, bottom)
             except ValueError:
                 pass
 
